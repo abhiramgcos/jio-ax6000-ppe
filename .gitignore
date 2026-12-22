@@ -1,0 +1,13 @@
+*.tar*
+*.dpapi
+*.bin
+*.itb
+*.ubi
+*.key
+*.pem
+.env
+.config
+build/
+private/
+__pycache__/
+*.log

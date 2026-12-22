@@ -1,0 +1,40 @@
+--- a/drivers/net/ethernet/qualcomm/ppe/ppe_flowtable.c
++++ b/drivers/net/ethernet/qualcomm/ppe/ppe_flowtable.c
+@@ -561,7 +561,7 @@
+ 			     struct ppe_ft_pppoe_topo *topo)
+ {
+ 	struct net_device_path_stack stack = {};
+-	u8 daddr[ETH_ALEN] = {};
++	struct net_device_path_ctx ctx = {};
+ 	bool have_pppoe = false;
+ 	int i, ret;
+ 
+@@ -571,7 +571,8 @@
+ 	topo->vlan_mtu = ppp_dev->mtu;
+ 
+ 	rcu_read_lock();
+-	ret = dev_fill_forward_path(ppp_dev, daddr, &stack);
++	ctx.dev = ppp_dev;
++	ret = dev_fill_forward_path(&ctx, &stack);
+ 	if (ret)
+ 		goto out_unlock;
+ 
+@@ -1292,7 +1293,7 @@
+ 	};
+ 	struct neighbour *neigh;
+ 	struct dst_entry *dst;
+-	u8 daddr[ETH_ALEN] = {};
++	struct net_device_path_ctx ctx = {};
+ 	u8 peer[ETH_ALEN] = {};
+ 	bool have_pppoe = false;
+ 	u16 sid = 0;
+@@ -1309,7 +1310,8 @@
+ 		goto out_dst;
+ 	}
+ 	rcu_read_lock();
+-	ret = dev_fill_forward_path(dst->dev, daddr, &stack);
++	ctx.dev = dst->dev;
++	ret = dev_fill_forward_path(&ctx, &stack);
+ 	if (ret)
+ 		goto out_unlock;
+ 

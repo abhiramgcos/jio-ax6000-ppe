@@ -1,0 +1,4 @@
+4e4a2e07863f643cd97357750db1051a31ac6a415ff879cc2dd4308568757594 jbase.tgz https://codeload.github.com/openwrt/openwrt/tar.gz/2ccaccdb98f8d37eda9830e455e4a4d10834a369
+05f85152851dd81c54ee9a20d9272d680f3560a609bc649773e939c0e94c198f jboard.tgz https://codeload.github.com/d2e/jiorouter-ax6000-patches/tar.gz/04f96cbf5e59c550884387e5ed8a1c110dd26840
+42952ec41f9f5bc881a83e7936a8294e38a08c597a6dd65cdf48719f29532203 jppe.tgz https://codeload.github.com/hurrian/openwrt-w1700k/tar.gz/7f3b8eb0a8def212d489028bbf56842e961e981d
+0d86c5b07679d7a3e0ec608e05480277cf5074411f493bf5f4ddc138aed2e170 jprofile.patch https://github.com/openwrt/openwrt/commit/cc279f0e60d2d1a7d9b01fdb06bdea6fd99f92db.patch
