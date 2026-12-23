@@ -1,0 +1,32 @@
+OpenWrt JIDU6411 kernel integration check
+Compiler:
+aarch64-linux-gnu-gcc (Debian 12.2.0-14) 12.2.0
+Target profile:
+CONFIG_TARGET_qualcommbe_ipq95xx_DEVICE_jiorouter_ax6000-jidu6411=y
+CONFIG_NETFILTER_INGRESS=y
+CONFIG_NFT_FLOW_OFFLOAD=m
+CONFIG_NF_FLOW_TABLE=m
+CONFIG_NET_SCH_CAKE=m
+CONFIG_NET_SWITCHDEV=y
+CONFIG_IFB=m
+CONFIG_QCOM_PPE=m
+CONFIG_USB_NET_CDC_NCM=m
+CONFIG_USB_NET_RNDIS_HOST=m
+CONFIG_USB_IPHETH=m
+85f3efdb53e1a0459a17f6aa5c10002a62bb37121e0722061c2290301e4aef93  arch/arm64/boot/Image
+Kernel modules built: 91
+  [   178]  depends=pcs-qcom-ipq9574
+  [   1a8]  vermagic=6.18.60 SMP mod_unload aarch64
+Warnings: 91
+Missing module description warnings: 91
+ab5a67a3cb835f41c086442260a66b97bc585ef87d81502f1c9ff5064ad74da1  drivers/net/ethernet/qualcomm/ppe/qcom-ppe.ko
+44dd85672444dc366a2d53a55f946edc07e7c27586e34c55f9096ccad13a4cf3  net/netfilter/nf_flow_table.ko
+eb117ad59936bab4d0b3f816cceeb0735a7e165803c948399af87887f242df8d  net/netfilter/nft_flow_offload.ko
+9c41e783686e8925e7cb6b5fa36dfc5bdcafdefdd0df7061f104d489242edbc6  net/sched/sch_cake.ko
+ffefcf1e92c7ae743e2275701599557ac8fac914e87e523f59b52776c4d5f839  drivers/net/ifb.ko
+d840d275bb427371fa371d208a146c4a1705563c07b638e9b634dfafe9e0de97  drivers/net/usb/ipheth.ko
+ac158e07cbd34b58164334a9661d72ec574fbf5374f926cfd3a673f872731c09  drivers/net/usb/rndis_host.ko
+a15d9051f5c6ca8d4c542598a805f8e6a56ffb5d5b019d405246758feb24d508  drivers/net/usb/cdc_ncm.ko
+   704: 000000000000efbc   552 FUNC    GLOBAL DEFAULT    1 ppe_flowtable_setup_tc
+PASS ARM64 kernel and eight expected modules
+No hardware tests, deployment, or flash image.
