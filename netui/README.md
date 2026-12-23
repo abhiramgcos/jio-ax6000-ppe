@@ -21,4 +21,8 @@ The overlay does not install or adopt devices. Its build output consists of loca
 
 ## Browser check
 
+The Topology page uses each bridge's peer MAC to identify the cable at both ends. It ignores downstream addresses learned over that cable, filters old or disconnected bridge entries and gives current station associations priority. If the peer port is unknown, wired placement is withheld for that router. A device seen on two radios during roaming is assigned to the one reporting less inactivity. Counts represent mapped addresses rather than distinct people.
+
+Each router has shortcuts for Ethernet and its radios. The topology tests cover cable discovery, stale addresses and roaming. Run them from the patched source directory with `npm test -- src/features/topology`.
+
 Authenticated Chrome checks at 1440 and 390 CSS pixels verified the active WAN route, gateway and AP headings, two sets of LAN port labels and both bands on both devices. Both widths fit without horizontal page overflow. This tested the dashboard on the AP using the monitor-only gateway agent. No additional backend privileges were requested.

@@ -26,7 +26,7 @@ function fetchFrom(mac?: string) {
     mac ? relay<T>(mac,obj,method,args) : read<T>(obj,method,args);
 }
 
-function useNode(mac?:string) {
+export function useNode(mac?:string) {
   return useQuery({
     queryKey:['gateway-overview',mac || 'local'],
     queryFn:async () => {
@@ -49,11 +49,11 @@ function useNode(mac?:string) {
   });
 }
 
-type Snapshot = NonNullable<ReturnType<typeof useNode>['data']>;
-function uplink(s?:Snapshot) {
+export type Snapshot = NonNullable<ReturnType<typeof useNode>['data']>;
+export function uplink(s?:Snapshot) {
   return s?.net.interface.find(i=>i.interface==='wan') ?? s?.net.interface.find(i=>i.interface!=='lan' && i.route?.some(r=>r.target==='0.0.0.0' && r.mask===0));
 }
-function connected(s?:Snapshot) {
+export function connected(s?:Snapshot) {
   const w=uplink(s);
   return !!(w?.up && w.route?.some(r=>r.target==='0.0.0.0' && r.mask===0));
 }

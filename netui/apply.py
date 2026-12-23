@@ -10,7 +10,13 @@ if json.loads((root / "package.json").read_text(encoding="utf8"))["version"] != 
 src = root / "src"
 dash = src / "features/dashboard"
 shutil.copyfile(pathlib.Path(__file__).with_name("GatewayOverview.tsx"), dash / "GatewayOverview.tsx")
+topology = src / "features/topology"
+for name in ("NetworkFlow.tsx", "NetworkFlow.css", "links.ts", "links.test.ts"):
+    shutil.copyfile(pathlib.Path(__file__).with_name(name), topology / name)
 for path, marker, entry, imports in [
+    (topology / "TopologyPage.tsx", "export function TopologyPage() {",
+     "  const gateway = useGateway();\n  return gateway ? <NetworkFlow gateway={gateway} /> : <LocalTopology />;\n}\n\nfunction LocalTopology() {",
+     "import { useGateway } from '../dashboard/GatewayOverview';\nimport { NetworkFlow } from './NetworkFlow';"),
     (dash / "DashboardPage.tsx", "export function DashboardPage() {",
      "  const gateway = useGateway();\n  return gateway ? <GatewayOverview gateway={gateway} /> : <LocalDashboard />;\n}\n\nfunction LocalDashboard() {",
      "import { useGateway, GatewayOverview } from './GatewayOverview';"),
