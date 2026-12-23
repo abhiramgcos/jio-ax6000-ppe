@@ -1,0 +1,24 @@
+# NetUI gateway overview
+
+This frontend overlay targets [NetUI v0.7.3](https://github.com/msjonker/netui/tree/v0.7.3). It uses the existing, authenticated NetUI RPC client. Credentials and router addresses are not embedded in the source.
+
+When a monitored device matches the host's LAN default gateway, its interfaces supply the WAN status, routes, addresses, DNS, counters and transfer rates. A separate section shows each unit's system load, memory, storage, port status, learned Ethernet addresses, Wi-Fi radio parameters and station rates. The host remains the target for NetUI configuration forms. The two LuCI links open the corresponding routers. Without a matching device the original dashboard remains available.
+
+WAN up means a live interface with an IPv4 default route. This view cannot establish end-to-end reachability to a public server. The rate display needs two samples. Bridge entries may include downstream switches and recently disconnected clients.
+
+## Build
+
+Use a new checkout or unpack the upstream source archive into a separate directory. The tested codeload archive for tag v0.7.3 has SHA-256 `6fa5ee062d88adf160b963d0e3e540e2f5524f8b421805490b340af304796159`.
+
+```sh
+python3 netui/apply.py /path/to/netui
+cd /path/to/netui
+npm ci --ignore-scripts --no-audit --no-fund
+npm run build
+```
+
+The overlay does not install or adopt devices. Its build output consists of local static files. Keep the upstream license files. Back up the existing web directory, stage the hashed assets, then replace the HTML entry point last. Restore the saved entry point to switch back if the previous assets are still present. A NetUI package update may overwrite this custom frontend.
+
+## Browser check
+
+Authenticated Chrome checks at 1440 and 390 CSS pixels verified the active WAN route, gateway and AP headings, two sets of LAN port labels and both bands on both devices. Both widths fit without horizontal page overflow. This tested the dashboard on the AP using the monitor-only gateway agent. No additional backend privileges were requested.
