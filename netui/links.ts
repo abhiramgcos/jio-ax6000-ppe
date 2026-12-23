@@ -32,3 +32,25 @@ export function mapLinks(main:NodeLinks, ap:NodeLinks) {
   return {trunks, entries, at:(router:number,port:string)=>Array.from(entries)
     .filter(([,e])=>e.router===router && e.port===port).map(([id])=>id)};
 }
+
+export type Rate={down:number;up:number};
+type Counter={rx_bytes:number;tx_bytes:number};
+export type Sample={at:number;ports:Record<string,{statistics?:Counter}>};
+export function delta(a:Sample|undefined,b:Sample|undefined,key:string,inbound=false):Rate|undefined {
+  if(!a || !b) return;
+  const secs=(b.at-a.at)/1000;
+  const x=a.ports[key]?.statistics,y=b.ports[key]?.statistics;
+  if(!x || !y || secs<=0 || secs>8) return;
+  const rx=(y.rx_bytes-x.rx_bytes)/secs,tx=(y.tx_bytes-x.tx_bytes)/secs;
+  if(!Number.isFinite(rx+tx) || rx<0 || tx<0) return;
+  return inbound?{down:rx,up:tx}:{down:tx,up:rx};
+}
+export function sumRates(list:(Rate|undefined)[]):Rate|undefined {
+  const sum={down:0,up:0};
+  for(const r of list) {
+    if(!r) return;
+    sum.down+=r.down;
+    sum.up+=r.up;
+  }
+  return sum;
+}

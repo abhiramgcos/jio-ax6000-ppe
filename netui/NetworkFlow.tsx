@@ -5,9 +5,13 @@ import { useClients } from '../../model/hooks';
 import { displayName } from '../../model/clients';
 import { IconAccessPoint, IconEthernet, IconGlobe, IconRouter, IconWifi, SignalBars } from '../../components/icons';
 import { Page, Dot } from '../../components/ui';
-import { formatDuration, formatBytes, compactRate } from '../../lib/format';
+import { formatDuration, formatBytes } from '../../lib/format';
 import { connected, uplink, useNode, type Snapshot } from '../dashboard/GatewayOverview';
-import { mapLinks } from './links';
+import { useQuery } from '@tanstack/react-query';
+import { read } from '../../api/ubus';
+import { relay } from '../../api/devices';
+import type { DeviceStatusMap } from '../../api/types';
+import { mapLinks, delta, sumRates, type Rate, type Sample } from './links';
 import './NetworkFlow.css';
 
 const isPort=(name:string)=>/^(wan|lan\d+)$/.test(name);
@@ -26,22 +30,54 @@ function inputs(s?:Snapshot) {
     stations:s?.radios.flatMap(r=>(r.stations??[]).map(c=>({...c,device:r.device})))??[]
   };
 }
-const traffic=(s?:Snapshot)=>s?.ports[uplink(s)?.l3_device||'wan']?.statistics;
-function useRates(s?:Snapshot) {
-  const prev=useRef<Snapshot>();
-  const [rates,set]=useState('Measuring traffic…');
+function useRates(mac?:string) {
+  const q=useQuery({
+    queryKey:['flow-counters',mac||'local'],
+    queryFn:async()=>{
+      const ports=await (mac?relay<DeviceStatusMap>(mac,'network.device','status',{}):read<DeviceStatusMap>('network.device','status',{}));
+      return {ports,at:performance.now()};
+    },refetchInterval:2000,retry:false,staleTime:4500
+  });
+  const prev=useRef<Sample>();
+  const [pair,set]=useState<[Sample|undefined,Sample]|undefined>();
   useEffect(()=>{
-    const old=prev.current,a=traffic(old),b=traffic(s);
-    if(s && old && a && b && s.at>old.at && s.at-old.at<45000 && b.rx_bytes>=a.rx_bytes && b.tx_bytes>=a.tx_bytes){
-      const scale=1000/(s.at-old.at);
-      set('↓ '+compactRate((b.rx_bytes-a.rx_bytes)*scale)+'  ↑ '+compactRate((b.tx_bytes-a.tx_bytes)*scale));
-    } else set('Measuring traffic…');
-    prev.current=s;
-  },[s]);
-  return rates;
+    if(!q.data || q.isError) {prev.current=undefined;set(undefined);return;}
+    set([prev.current,q.data]);
+    prev.current=q.data;
+  },[q.data,q.isError,mac]);
+  return (port:string,inbound=false)=>pair && !q.isStale && !q.isError?delta(pair[0],pair[1],port,inbound):undefined;
 }
-type Wire = {id:string; d:string; moving:boolean; radio:boolean};
-function FlowLines({layout}:{layout:string}) {
+function rateText(n?:number) {
+  if(n==null) return '—';
+  const bits=n*8;
+  if(bits<1000) return Math.round(bits)+' bps';
+  const [v,u]=bits>=1e9?[bits/1e9,'Gbps']:bits>=1e6?[bits/1e6,'Mbps']:[bits/1e3,'kbps'];
+  return Number(v.toFixed(v<100?1:0))+' '+u;
+}
+function Rates({rate}:{rate?:Rate}) {
+  return <span class="nf-pair" data-sampled={rate?'yes':'no'}>
+    <span title="Download">↓ {rateText(rate?.down)}</span>
+    <span title="Upload">↑ {rateText(rate?.up)}</span>
+  </span>;
+}
+function Streams({d,rate}:{d:string;rate?:Rate}) {
+  return <>{(['down','up'] as const).map(dir=>{
+    const n=rate?.[dir];
+    if(!n) return null;
+    const t=Math.min(1,Math.log10(1+n/125)/6);
+    return <path key={dir} d={d} data-dir={dir} class="flow"
+      stroke={dir==='down'?'var(--accent)':'var(--live)'}
+      transform={dir==='down'?'translate(-2 -2)':'translate(2 2)'}
+      style={{animationDuration:(2-1.78*t)+'s',animationDirection:dir==='down'?'normal':'reverse',strokeWidth:1.8+2*t}}/>;
+  })}</>;
+}
+function Meter({rate}:{rate?:Rate}) {
+  return <div class="nf-meter"><Rates rate={rate}/><svg aria-hidden="true" viewBox="0 0 100 12" preserveAspectRatio="none">
+    <path d="M0 6H100" stroke="var(--line)"/><Streams d="M0 6H100" rate={rate}/>
+  </svg></div>;
+}
+type Wire = {id:string;d:string};
+function FlowLines({layout,rates}:{layout:string;rates:Record<string,Rate|undefined>}) {
   const ref=useRef<SVGSVGElement>(null);
   const [paths,setPaths]=useState<Wire[]>([]);
   useLayoutEffect(()=>{
@@ -70,7 +106,7 @@ function FlowLines({layout}:{layout:string}) {
         } else {
           d='M'+x+','+y+' V'+v;
         }
-        result.push({id:node.dataset.hop!,d,moving:node.dataset.active==='yes',radio:node.dataset.branch==='radio'});
+        result.push({id:node.dataset.hop!,d});
       }
       setPaths(result);
     };
@@ -82,8 +118,8 @@ function FlowLines({layout}:{layout:string}) {
   },[layout]);
   return <svg ref={ref} class="nf-lines" fill="none" stroke-width="2" aria-hidden="true">
     {paths.map(w=><g key={w.id} data-wire={w.id}>
-      <path d={w.d} stroke="var(--line-strong)" stroke-dasharray={w.moving?undefined:'4 5'}/>
-      {w.moving && <path d={w.d} class="flow" stroke={w.radio?'var(--live)':'var(--accent)'}/>}
+      <path d={w.d} stroke="var(--line-strong)" stroke-dasharray={rates[w.id]?.down || rates[w.id]?.up?undefined:'4 5'}/>
+      <Streams d={w.d} rate={rates[w.id]}/>
     </g>)}
   </svg>;
 }
@@ -94,12 +130,21 @@ export function NetworkFlow({gateway}:{gateway:ManagedDevice}) {
   const a=main.isError?undefined:main.data, b=local.isError?undefined:local.data;
   const links=mapLinks(inputs(a),inputs(b));
   const [down,up]=links.trunks;
-  const rates=useRates(a);
+  const counters=[useRates(gateway.mac),useRates()];
+  const wan=counters[0]!(a && uplink(a)?.l3_device || 'wan',true);
+  const portRate=(i:number,p:string)=>counters[i]!(p,i===1 && p===up);
   const online=connected(a);
   const wired=down && up;
   const totals=Array.from(links.entries.values());
   const wireless=totals.filter(e=>e.wifi).length;
   const ports=(s:Snapshot,i:number)=>Object.entries(s.ports).filter(([p])=>isPort(p) && (i===1||p!=='wan')).sort(([p],[q])=>p.localeCompare(q));
+  const rates:Record<string,Rate|undefined>={main:online?wan:undefined,ap:wired?portRate(1,up):undefined};
+  [a,b].forEach((s,i)=>{
+    if(!s) return;
+    const trunk=links.trunks[i];
+    if(trunk) rates['wired-'+i]=sumRates(ports(s,i).filter(([p,v])=>p!==trunk && v.carrier).map(([p])=>portRate(i,p)));
+    for(const r of s.radios) rates[i+'-'+r.device]=portRate(i,r.device);
+  });
   const name=(i:number)=>i===0?'Main Router':'Access Point';
   const ip=(i:number)=>i===0?gateway.ip:window.location.hostname;
   function chip(id:string,device:string,s:Snapshot) {
@@ -148,6 +193,7 @@ export function NetworkFlow({gateway}:{gateway:ManagedDevice}) {
                 <span>{isTrunk?name(1-i)+(links.trunks[1-i]?' · '+links.trunks[1-i]?.toUpperCase():''):!v.carrier?'Disconnected':!trunk?'Path unknown':ids.length?ids.length+(ids.length===1?' device':' devices'):'No recent address'}</span>
                 <small>{v.carrier?speed(v.speed):'—'}</small>
               </div>
+              <Meter rate={portRate(i,p)}/>
               {!!ids.length && <ul class="nf-leaves">{ids.map(id=>chip(id,p,s))}</ul>}
             </div>;
           })}
@@ -158,6 +204,7 @@ export function NetworkFlow({gateway}:{gateway:ManagedDevice}) {
           const band=bandName(device, info?.frequency);
           return <div class="nf-branch" id={i+'-'+device} data-band={band} key={device}>
             <div class="nf-section"><IconWifi size={17}/><h3>{band}</h3><small>{stations?ids.length+' connected':'Unavailable'}</small></div>
+            <Meter rate={rates[i+'-'+device]}/>
             {info && <div class="mb-2 truncate text-xs text-muted">{info.ssid} · Channel {info.channel} · {info.htmode} · {info.txpower} dBm</div>}
             {ids.length?<ul class="nf-leaves">{ids.map(id=>chip(id,device,s))}</ul>:<small>{stations?'No connected devices':'Station list unavailable'}</small>}
           </div>;
@@ -169,9 +216,12 @@ export function NetworkFlow({gateway}:{gateway:ManagedDevice}) {
   function rack(s:Snapshot|undefined,i:number) {
     const Icon=i===0?IconRouter:IconAccessPoint;
     const parent=i?'ap':'main';
+    const devices=(port?:string)=>Array.from(links.entries)
+      .filter(([,e])=>e.router===i && (port?e.port===port:!e.wifi))
+      .map(([id])=>id);
     const branches=[
-      {id:'wired-'+i,title:'Ethernet',count:links.trunks[i]?totals.filter(e=>e.router===i&&!e.wifi).length:null},
-      ...(s?.radios??[]).map(r=>({id:i+'-'+r.device,title:bandName(r.device,r.info?.frequency),count:r.stations?links.at(i,r.device).length:null}))
+      {id:'wired-'+i,title:'LAN',ids:devices(),count:links.trunks[i]?totals.filter(e=>e.router===i&&!e.wifi).length:null},
+      ...(s?.radios??[]).map(r=>({id:i+'-'+r.device,ids:devices(r.device),title:bandName(r.device,r.info?.frequency),count:r.stations?links.at(i,r.device).length:null}))
     ];
     return <div class="nf-rack">
       <div class="nf-hop" data-hop={parent} data-from={i?'main':'internet'} data-active={(i?wired:online)?'yes':'no'}>
@@ -182,29 +232,34 @@ export function NetworkFlow({gateway}:{gateway:ManagedDevice}) {
         <button type="button" key={branch.id} data-hop={branch.id} data-from={parent}
           data-branch={k?'radio':'cable'} data-active={branch.count?'yes':'no'}
           onClick={()=>document.getElementById(branch.id)?.scrollIntoView({block:'center'})}>
-          {k?<IconWifi size={16}/>:<IconEthernet size={16}/>}
-          <span>{branch.title}</span><b>{branch.count??'—'}</b>
+          <span class="nf-label">{k?<IconWifi size={16}/>:<IconEthernet size={16}/>}
+          <span>{branch.title}</span><b>{branch.count??'—'}</b></span>
+          <Rates rate={rates[branch.id]}/>
+          <span class="nf-preview">{branch.ids.slice(0,5).map(id=>{
+            const c=people.get(id),label=c?displayName(c):id;
+            return <span key={id} title={label}>{label}</span>;
+          })}{branch.ids.length>5 && <em>+{branch.ids.length-5} more</em>}</span>
         </button>)}</div>
     </div>;
   }
   return <Page title="Topology" subtitle="Internet path and live connections on both routers">
     <div class="nf">
       <div class="nf-flow">
-        <FlowLines layout={JSON.stringify([online,wired,Array.from(links.entries.values(),e=>[e.router,e.port]),a?.radios.map(r=>r.device),b?.radios.map(r=>r.device)])}/>
+        <FlowLines rates={rates} layout={JSON.stringify([online,wired,Array.from(links.entries.values(),e=>[e.router,e.port]),a?.radios.map(r=>r.device),b?.radios.map(r=>r.device)])}/>
         <div class="nf-source">
           <div class="nf-hop" data-hop="internet"><span class="nf-icon"><IconGlobe size={23}/></span><div><b>Internet</b><small>{!a?'Awaiting WAN':online?'WAN connected':'No default route'}</small></div></div>
-          <span class="nf-rates">{online?rates:'—'}</span>
+          <span class="nf-rates"><Rates rate={rates.main}/><span class="nf-key">↓ Download · ↑ Upload</span></span>
         </div>
         {rack(a,0)}
-        <div class="nf-cable"><span>{wired?down.toUpperCase()+' → '+up.toUpperCase():'Checking link'}</span><small>{wired?speed(a?.ports[down]?.speed):''}</small></div>
+        <div class="nf-cable"><span>{wired?down.toUpperCase()+' → '+up.toUpperCase():'Checking link'}</span><small>{wired?speed(a?.ports[down]?.speed):''}<Rates rate={rates.ap}/></small></div>
         {rack(b,1)}
       </div>
       <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
         <span>{totals.length} devices mapped · {totals.length-wireless} wired · {wireless} wireless</span>
-        <span>Refreshes every 10 seconds</span>
+        <span>Traffic every 2 seconds · Devices every 10 seconds</span>
       </div>
       <div class="nf-units">{unit(a,0)}{unit(b,1)}</div>
-      <small>Wired devices are mapped by recently learned addresses. Devices behind a switch share its port. Wi-Fi rates show the transmit link speed.</small>
+      <small>Wired devices are mapped by recently learned addresses. Devices behind a switch share its port. LAN totals exclude the cable between routers. Arrows show measured traffic toward and from clients, including local transfers and broadcasts. Speeds next to device names are Wi-Fi link speeds.</small>
     </div>
   </Page>;
 }

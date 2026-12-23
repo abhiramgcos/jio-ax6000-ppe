@@ -1,6 +1,8 @@
 # NetUI gateway overview
 
-The topology map animates connected links and branches with clients. The moving dots indicate connectivity, while WAN rates show measured traffic. Empty branches stay grey and the map respects the device's reduced motion setting. Select Ethernet or a Wi-Fi band on either router to jump to its details.
+Topology samples interface byte counters every two seconds. Blue dots move toward clients and teal dots toward the gateway. Dot speed and width scale logarithmically with measured traffic. Idle directions stop and missing or reset counters show a dash. The map respects reduced motion preferences.
+
+LAN totals exclude the inter-router cable, which has its own rates. Interface traffic includes local transfers and broadcasts, even on radios with no associated clients. Each group previews up to five devices. Select LAN or a Wi-Fi band to jump to the full list. Device details refresh every ten seconds.
 
 This frontend overlay targets [NetUI v0.7.3](https://github.com/msjonker/netui/tree/v0.7.3). It uses the existing, authenticated NetUI RPC client. Credentials and router addresses are not embedded in the source.
 

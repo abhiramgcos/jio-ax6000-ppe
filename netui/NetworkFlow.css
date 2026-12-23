@@ -69,3 +69,25 @@
   .nf-leaves { margin-left:4px }
   .nf-chip { padding:7px 6px; gap:6px }
 }
+
+.nf-pair { display:flex; gap:4px 12px; flex-wrap:wrap; font-size:12px; font-weight:600; font-variant-numeric:tabular-nums; line-height:1.35 }
+.nf-pair span { white-space:nowrap; color:var(--accent) }
+.nf-pair span+span { color:var(--live) }
+.nf-meter { display:flex; gap:10px; align-items:center; margin:0 6px 9px }
+.nf-meter svg { min-width:28px; flex:1; height:12px; max-width:140px }
+.nf-rates .nf-pair,.nf-fan .nf-pair { flex-direction:column; gap:1px }
+.nf-key { display:block; color:var(--muted); margin-top:10px; font-weight:400 }
+.nf-fan button { display:flex; flex-direction:column; justify-content:flex-start; min-width:0; gap:6px; padding:9px 7px }
+.nf-label { display:flex; align-items:center; gap:4px; white-space:nowrap }
+.nf-preview { display:grid; width:100%; font-size:11px; color:var(--muted); text-align:left; gap:3px }
+.nf-preview:empty { display:none }
+.nf-preview span,.nf-preview em { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.nf-preview span:first-child { border-top:1px solid var(--line); padding-top:6px }
+.nf-preview em { font-style:normal; color:var(--accent) }
+.nf-cable .nf-pair { justify-content:center; margin-top:3px }
+@container (max-width:930px) {
+  .nf-cable { margin-block:-43px; align-self:flex-start }
+  .nf-cable .nf-pair { flex-direction:column; gap:0; margin:0 }
+  .nf-fan button { align-items:stretch; text-align:left }
+  .nf-fan .nf-pair { flex-direction:row; flex-wrap:wrap; gap:2px 9px }
+}
