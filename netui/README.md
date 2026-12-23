@@ -1,5 +1,7 @@
 # NetUI gateway overview
 
+The topology map animates connected links and branches with clients. The moving dots indicate connectivity, while WAN rates show measured traffic. Empty branches stay grey and the map respects the device's reduced motion setting. Select Ethernet or a Wi-Fi band on either router to jump to its details.
+
 This frontend overlay targets [NetUI v0.7.3](https://github.com/msjonker/netui/tree/v0.7.3). It uses the existing, authenticated NetUI RPC client. Credentials and router addresses are not embedded in the source.
 
 When a monitored device matches the host's LAN default gateway, its interfaces supply the WAN status, routes, addresses, DNS, counters and transfer rates. A separate section shows each unit's system load, memory, storage, port status, learned Ethernet addresses, Wi-Fi radio parameters and station rates. The host remains the target for NetUI configuration forms. The two LuCI links open the corresponding routers. Without a matching device the original dashboard remains available.

@@ -1,5 +1,5 @@
 import { Link } from 'wouter-preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ManagedDevice } from '../../api/types';
 import { useClients } from '../../model/hooks';
 import { displayName } from '../../model/clients';
@@ -39,6 +39,53 @@ function useRates(s?:Snapshot) {
     prev.current=s;
   },[s]);
   return rates;
+}
+type Wire = {id:string; d:string; moving:boolean; radio:boolean};
+function FlowLines({layout}:{layout:string}) {
+  const ref=useRef<SVGSVGElement>(null);
+  const [paths,setPaths]=useState<Wire[]>([]);
+  useLayoutEffect(()=>{
+    const svg=ref.current,box=svg?.parentElement;
+    if(!box || !svg) return;
+    const nodes=Array.from(box.querySelectorAll<HTMLElement>('[data-hop]'));
+    const draw=()=>{
+      const origin=svg.getBoundingClientRect();
+      const result:Wire[]=[];
+      for(const node of nodes) {
+        const parent=nodes.find(el=>el.dataset.hop===node.dataset.from);
+        if(!parent) continue;
+        const p=parent.getBoundingClientRect(), t=node.getBoundingClientRect();
+        const x=p.left+p.width/2-origin.left, y=p.bottom-origin.top;
+        const u=t.left+t.width/2-origin.left, v=t.top-origin.top;
+        let d:string;
+        if(node.dataset.branch && getComputedStyle(node.parentElement!).flexDirection==='column') {
+          const start=p.right-origin.left,end=t.left-origin.left,mid=(start+end)/2;
+          const py=p.top+p.height/2-origin.top,ty=v+t.height/2;
+          d='M'+start+','+py+' C'+mid+','+py+' '+mid+','+ty+' '+end+','+ty;
+        } else if(node.dataset.branch) {
+          const mid=(v+y)/2;
+          d='M'+x+','+y+' C'+x+','+mid+' '+u+','+mid+' '+u+','+v;
+        } else if(t.left>p.right) {
+          d='M'+(p.right-origin.left)+','+(p.top+p.height/2-origin.top)+' H'+(t.left-origin.left);
+        } else {
+          d='M'+x+','+y+' V'+v;
+        }
+        result.push({id:node.dataset.hop!,d,moving:node.dataset.active==='yes',radio:node.dataset.branch==='radio'});
+      }
+      setPaths(result);
+    };
+    draw();
+    const resize=new ResizeObserver(draw);
+    resize.observe(box);
+    nodes.forEach(el=>resize.observe(el));
+    return ()=>resize.disconnect();
+  },[layout]);
+  return <svg ref={ref} class="nf-lines" fill="none" stroke-width="2" aria-hidden="true">
+    {paths.map(w=><g key={w.id} data-wire={w.id}>
+      <path d={w.d} stroke="var(--line-strong)" stroke-dasharray={w.moving?undefined:'4 5'}/>
+      {w.moving && <path d={w.d} class="flow" stroke={w.radio?'var(--live)':'var(--accent)'}/>}
+    </g>)}
+  </svg>;
 }
 export function NetworkFlow({gateway}:{gateway:ManagedDevice}) {
   const main=useNode(gateway.mac), local=useNode();
@@ -119,14 +166,38 @@ export function NetworkFlow({gateway}:{gateway:ManagedDevice}) {
       {s && <footer>{count} mapped · Updated {new Date(s.at).toLocaleTimeString()}</footer>}
     </section>;
   }
+  function rack(s:Snapshot|undefined,i:number) {
+    const Icon=i===0?IconRouter:IconAccessPoint;
+    const parent=i?'ap':'main';
+    const branches=[
+      {id:'wired-'+i,title:'Ethernet',count:links.trunks[i]?totals.filter(e=>e.router===i&&!e.wifi).length:null},
+      ...(s?.radios??[]).map(r=>({id:i+'-'+r.device,title:bandName(r.device,r.info?.frequency),count:r.stations?links.at(i,r.device).length:null}))
+    ];
+    return <div class="nf-rack">
+      <div class="nf-hop" data-hop={parent} data-from={i?'main':'internet'} data-active={(i?wired:online)?'yes':'no'}>
+        <span class="nf-icon"><Icon size={23}/></span>
+        <div><b>{name(i)}</b><small>{ip(i)}</small></div>
+      </div>
+      <div class="nf-fan">{branches.map((branch,k)=>
+        <button type="button" key={branch.id} data-hop={branch.id} data-from={parent}
+          data-branch={k?'radio':'cable'} data-active={branch.count?'yes':'no'}
+          onClick={()=>document.getElementById(branch.id)?.scrollIntoView({block:'center'})}>
+          {k?<IconWifi size={16}/>:<IconEthernet size={16}/>}
+          <span>{branch.title}</span><b>{branch.count??'—'}</b>
+        </button>)}</div>
+    </div>;
+  }
   return <Page title="Topology" subtitle="Internet path and live connections on both routers">
     <div class="nf">
       <div class="nf-flow">
-        <div class="nf-hop"><IconGlobe size={24}/><b>Internet</b><small>{!a?'Awaiting WAN':online?rates:'No default route'}</small></div>
-        <div class={'nf-wire '+(online?'is-on':'')}><span>WAN</span></div>
-        <div class="nf-hop"><IconRouter size={24}/><b>Main Router</b><small>{gateway.ip}</small></div>
-        <div class={'nf-wire '+(wired?'is-on':'')}><span>{wired?down.toUpperCase()+' → '+up.toUpperCase():'Checking link'}</span><small>{wired?speed(a?.ports[down]?.speed):''}</small></div>
-        <div class="nf-hop"><IconAccessPoint size={24}/><b>Access Point</b><small>{ip(1)}</small></div>
+        <FlowLines layout={JSON.stringify([online,wired,Array.from(links.entries.values(),e=>[e.router,e.port]),a?.radios.map(r=>r.device),b?.radios.map(r=>r.device)])}/>
+        <div class="nf-source">
+          <div class="nf-hop" data-hop="internet"><span class="nf-icon"><IconGlobe size={23}/></span><div><b>Internet</b><small>{!a?'Awaiting WAN':online?'WAN connected':'No default route'}</small></div></div>
+          <span class="nf-rates">{online?rates:'—'}</span>
+        </div>
+        {rack(a,0)}
+        <div class="nf-cable"><span>{wired?down.toUpperCase()+' → '+up.toUpperCase():'Checking link'}</span><small>{wired?speed(a?.ports[down]?.speed):''}</small></div>
+        {rack(b,1)}
       </div>
       <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
         <span>{totals.length} devices mapped · {totals.length-wireless} wired · {wireless} wireless</span>
