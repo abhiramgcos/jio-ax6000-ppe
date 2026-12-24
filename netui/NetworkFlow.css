@@ -125,3 +125,5 @@
   .nf-ext .nf-preview { grid-template-columns:repeat(auto-fit,minmax(min(115px,100%),1fr)); gap:8px }
   .nf-ext>.nf-pair { flex-direction:row; gap:7px }
 }
+
+.nf-fan .nf-offline { border:1px dashed var(--line-strong); color:var(--muted) }

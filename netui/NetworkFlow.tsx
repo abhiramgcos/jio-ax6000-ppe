@@ -133,7 +133,7 @@ function FlowLines({layout,rates}:{layout:string;rates:Record<string,Rate|undefi
         const u=t.left+t.width/2-origin.left, v=t.top-origin.top;
         let d:string;
         if(node.dataset.hop==='extender' && t.left>p.right) {
-          const jack=parent.querySelector('[data-role=Extender]')?.getBoundingClientRect()??p;
+          const jack=parent.querySelector('[data-ext-port=yes]')?.getBoundingClientRect()??p;
           const start=p.right-origin.left,end=t.left-origin.left,mid=(start+end)/2;
           const py=jack.top+jack.height/2-origin.top,ty=v+t.height/2;
           d='M'+start+','+py+' C'+mid+','+py+' '+mid+','+ty+' '+end+','+ty;
@@ -174,6 +174,11 @@ export function NetworkFlow({gateway}:{gateway:ManagedDevice}) {
   const live=[useClientRates(a,gateway.mac),useClientRates(b)] as const;
   const links=mapLinks(inputs(a),inputs(b));
   const extender=extenderPath(links,live[0].names);
+  const lastPort=useRef({router:0,port:'lan4'});
+  useEffect(()=>{
+    if(extender) lastPort.current={router:extender.router,port:extender.port};
+  },[extender?.router,extender?.port]);
+  const known=Object.values(live[0].names??{}).some(n=>n.toLowerCase()==='tplinkextender');
   const [down,up]=links.trunks;
   const counters=[useRates(gateway.mac),useRates()];
   const wan=counters[0]!(a && uplink(a)?.l3_device || 'wan',true);
@@ -290,10 +295,11 @@ export function NetworkFlow({gateway}:{gateway:ManagedDevice}) {
     const Icon=i===0?IconRouter:IconAccessPoint;
     const parent=i?'ap':'main';
     const ext=extender?.router===i?extender:undefined;
+    const anchor=ext?.port??(!extender && known && lastPort.current.router===i?lastPort.current.port:undefined);
     const localIds=Array.from(links.entries).filter(([,e])=>e.router===i && !e.wifi && e.port!==ext?.port).map(([id])=>id);
     const trunk=links.trunks[i];
     const jump=(p:string)=>document.getElementById(i+'-port-'+p)?.scrollIntoView({block:'center'});
-    const physical=s?ports(s,i).sort(([p],[q])=>Number(p===ext?.port)-Number(q===ext?.port)):[];
+    const physical=s?ports(s,i).sort(([p],[q])=>Number(p===anchor)-Number(q===anchor)):[];
     return <div class="nf-rack">
       <div class="nf-hop" data-hop={parent} data-from={i?'main':'internet'} data-active={(i?wired:online)?'yes':'no'}>
         <span class="nf-icon"><Icon size={23}/></span>
@@ -311,7 +317,7 @@ export function NetworkFlow({gateway}:{gateway:ManagedDevice}) {
               const route=p===trunk,via=p===ext?.port;
               const role=!v.carrier?'Disconnected':route?(i?'Uplink':'To AP'):via?'Extender':'Connected';
               const rate=v.carrier?portRate(i,p):undefined;
-              return <button key={p} type="button" class="nf-jack" data-jack={p} data-role={role}
+              return <button key={p} type="button" class="nf-jack" data-jack={p} data-role={role} data-ext-port={p===anchor?'yes':'no'}
                 data-active={v.carrier?'yes':'no'} onClick={()=>jump(p)}>
                 <span class="nf-label"><Dot tone={v.carrier?'ok':'neutral'}/>{p.toUpperCase()}</span>
                 <small>{role}{v.carrier?' · '+speed(v.speed):''}</small>
@@ -321,6 +327,11 @@ export function NetworkFlow({gateway}:{gateway:ManagedDevice}) {
               </button>;
             })}
           </div>
+          {anchor && !ext && <button class="nf-ext nf-offline" type="button" data-hop="extender" data-from={'wired-'+i} onClick={()=>jump(anchor)}>
+            <IconAccessPoint size={22}/><strong>TP-Link extender</strong>
+            <small>Last seen on {anchor.toUpperCase()}</small>
+            <small>{s?.ports[anchor]?.carrier===false?'Link disconnected':'Connection unconfirmed'}</small>
+          </button>}
           {ext && <button class="nf-ext" type="button" data-hop="extender" data-from={'wired-'+i} onClick={()=>jump(ext.port)}>
             <IconAccessPoint size={22}/><strong>TP-Link extender</strong>
             <small>{ext.port.toUpperCase()} · {speed(s?.ports[ext.port]?.speed)}</small>
@@ -344,7 +355,7 @@ export function NetworkFlow({gateway}:{gateway:ManagedDevice}) {
   return <Page title="Topology" subtitle="Internet path and live connections on both routers">
     <div class="nf">
       <div class="nf-flow">
-        <FlowLines rates={rates} layout={JSON.stringify([online,wired,extender?.router,extender?.port,Array.from(links.entries.values(),e=>[e.router,e.port]),a?.radios.map(r=>r.device),b?.radios.map(r=>r.device)])}/>
+        <FlowLines rates={rates} layout={JSON.stringify([online,wired,known,extender?.router,extender?.port,Array.from(links.entries.values(),e=>[e.router,e.port]),a?.radios.map(r=>r.device),b?.radios.map(r=>r.device)])}/>
         <div class="nf-source">
           <div class="nf-hop" data-hop="internet"><span class="nf-icon"><IconGlobe size={23}/></span><div><b>Internet</b><small>{!a?'Awaiting WAN':online?'WAN connected':'No default route'}</small></div></div>
           <span class="nf-rates"><Rates rate={rates.main}/><span class="nf-key">↓ Download · ↑ Upload</span></span>

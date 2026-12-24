@@ -42,3 +42,5 @@ The Topology page uses each bridge's peer MAC to identify the cable at both ends
 Each router has shortcuts for Ethernet and its radios. The topology tests cover cable discovery, stale addresses and roaming. Run them from the patched source directory with `npm test -- src/features/topology`.
 
 Authenticated Chrome checks at 1440 and 390 CSS pixels verified the active WAN route, gateway and AP headings, two sets of LAN port labels and both bands on both devices. Both widths fit without horizontal page overflow. This tested the dashboard on the AP using the monitor-only gateway agent. No additional backend privileges were requested.
+
+If the reserved extender is absent from the bridge, the last monitored port stays visible with an idle line and no inferred clients. A fresh page uses the originally verified main LAN4 as its fallback until a live observation replaces it.
