@@ -1,5 +1,9 @@
 # NetUI gateway overview
 
+The animated map shows each physical LAN port, including disconnected ports and the inter-router link. Select a port to open its details. Wi-Fi previews show the serving radio's signal reading in dBm.
+
+When the gateway identifies exactly one wired device named `Tplinkextender`, the map draws a third node at its learned port. Other addresses on that port are grouped under the extender unless directly associated to a monitored radio. This is an inference. The extender does not report station membership, wireless link speed or signal. Its branch shows the shared Ethernet rate. The LAN client count excludes this group, while the LAN traffic total includes its port.
+
 Each LAN and radio preview ranks up to five clients by combined upload and download over the latest sample. The detailed lists keep every mapped client. DHCP reservations and leases supply names, with NetUI names and MAC addresses as fallbacks. Wi-Fi uses station byte counters and the transmit link rate. Ethernet shows the router port speed, which can differ from the link negotiated behind a switch.
 
 ## Per-device counters on OpenWrt

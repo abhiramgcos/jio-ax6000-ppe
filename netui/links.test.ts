@@ -64,3 +64,19 @@ it('ranks combined upload and download, breaking ties consistently',()=>{
   const rates:Record<string,Rate>={a:{down:1,up:3},b:{down:0,up:9},c:{down:5,up:1},d:{down:1,up:3},e:{down:0,up:0},f:{down:0,up:1}};
   expect(ranked(['e','f','d','c','b','a','g'],id=>rates[id]).slice(0,5)).toEqual(['b','c','a','d','f']);
 });
+
+import {extenderPath} from './links';
+it('groups only peers seen behind the named extender and follows port changes',()=>{
+  const a=node('main'),b=node('ap');
+  const names={ext:'Tplinkextender'};
+  a.hosts=[row('lan3','ap'),row('lan1','ext'),row('lan1','phone'),row('lan2','tv')];
+  b.hosts=[row('lan1','main'),row('lan1','ext')];
+  expect(extenderPath(mapLinks(a,b),names)).toEqual({id:'ext',router:0,port:'lan1',clients:['phone']});
+  b.stations=[{device:'radio',mac:'phone',inactive:1}];
+  expect(extenderPath(mapLinks(a,b),names)?.clients).toEqual([]);
+  a.hosts=[row('lan3','ap'),row('lan3','ext')];
+  expect(extenderPath(mapLinks(a,b),names)).toBeUndefined();
+  b.hosts=[row('lan1','main'),row('lan2','ext')];
+  expect(extenderPath(mapLinks(a,b),names)?.router).toBe(1);
+  expect(extenderPath(mapLinks(a,b))).toBeUndefined();
+});

@@ -74,3 +74,13 @@ export function ranked(ids:string[],get:(id:string)=>Rate|undefined) {
   const total=(r?:Rate)=>r?r.down+r.up:-1;
   return ids.sort((a,b)=>total(get(b))-total(get(a)) || a.localeCompare(b));
 }
+
+// The gateway identifies the extender by its DHCP name. Only group other
+// learned addresses on its current access port, never on a transit link.
+export function extenderPath(map:ReturnType<typeof mapLinks>,names?:Record<string,string>) {
+  const found=Array.from(map.entries).filter(([id,e])=>
+    !e.wifi && names?.[id]?.toLowerCase()==='tplinkextender');
+  if(found.length!==1) return;
+  const [id,{router,port}]=found[0]!;
+  return {id,router,port,clients:map.at(router,port).filter(mac=>mac!==id)};
+}

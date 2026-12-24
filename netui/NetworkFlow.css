@@ -98,3 +98,30 @@
 .nf-person small { font-size:11px }
 .nf .nf-person .nf-pair { display:flex; flex-direction:row; font-size:11px; gap:0 7px }
 .nf-chip .nf-pair { margin-top:3px; gap:1px 9px }
+
+.nf-fan { align-items:start }
+.nf-stack { min-width:0; display:grid; gap:38px; width:100%; grid-template-columns:minmax(0,1fr) }
+.nf-bank { border:1px solid var(--line); border-radius:12px; background:var(--surface); overflow:hidden }
+.nf-bank button { width:100%; border:0; border-radius:0 }
+.nf-bank .nf-jack { align-items:stretch; gap:2px; border-top:1px solid var(--line); text-align:left; padding:7px 8px }
+.nf-jack .nf-label { font-weight:600 }
+.nf-jack small { font-size:11px }
+.nf-jack[data-active=no] { color:var(--muted); background:var(--subtle) }
+.nf-jack[data-role=Uplink],.nf-jack[data-role="To AP"],.nf-jack[data-role=Extender] { background:var(--accent-soft) }
+.nf-jack svg { display:block }
+.nf-fan .nf-jack .nf-pair { flex-direction:row; gap:1px 6px; font-size:11px }
+.nf-fan .nf-ext { border-color:var(--accent); align-items:center; gap:4px }
+.nf-signal { display:flex; align-items:center; gap:5px; color:var(--muted); font-size:11px }
+@container (max-width:930px) {
+  .nf-fan { align-items:stretch }
+  .nf-stack { gap:28px }
+}
+
+@container (min-width:931px) {
+  .nf-fan:has(.nf-ext) .nf-stack { display:contents }
+  .nf-fan:has(.nf-ext) .nf-bank { grid-area:1/1/3/2 }
+  .nf-fan:has(.nf-ext) { grid-template-rows:auto 1fr }
+  .nf-fan .nf-ext { grid-area:2/2/3/4; margin-left:22px; align-self:end; margin-top:10px }
+  .nf-ext .nf-preview { grid-template-columns:repeat(auto-fit,minmax(min(115px,100%),1fr)); gap:8px }
+  .nf-ext>.nf-pair { flex-direction:row; gap:7px }
+}
