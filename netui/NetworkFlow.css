@@ -81,8 +81,8 @@
 .nf-label { display:flex; align-items:center; gap:4px; white-space:nowrap }
 .nf-preview { display:grid; width:100%; font-size:11px; color:var(--muted); text-align:left; gap:3px }
 .nf-preview:empty { display:none }
-.nf-preview span,.nf-preview em { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.nf-preview span:first-child { border-top:1px solid var(--line); padding-top:6px }
+.nf-preview strong,.nf-preview em { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.nf-preview .nf-person { border-top:1px solid var(--line); padding-top:6px }
 .nf-preview em { font-style:normal; color:var(--accent) }
 .nf-cable .nf-pair { justify-content:center; margin-top:3px }
 @container (max-width:930px) {
@@ -91,3 +91,10 @@
   .nf-fan button { align-items:stretch; text-align:left }
   .nf-fan .nf-pair { flex-direction:row; flex-wrap:wrap; gap:2px 9px }
 }
+
+.nf-preview { grid-template-columns:minmax(0,1fr); gap:6px }
+.nf-person { display:grid; min-width:0; gap:2px; line-height:1.4 }
+.nf-person strong { font-size:12px; color:var(--fg); font-weight:600 }
+.nf-person small { font-size:11px }
+.nf .nf-person .nf-pair { display:flex; flex-direction:row; font-size:11px; gap:0 7px }
+.nf-chip .nf-pair { margin-top:3px; gap:1px 9px }

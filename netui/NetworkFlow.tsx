@@ -10,8 +10,8 @@ import { connected, uplink, useNode, type Snapshot } from '../dashboard/GatewayO
 import { useQuery } from '@tanstack/react-query';
 import { read } from '../../api/ubus';
 import { relay } from '../../api/devices';
-import type { DeviceStatusMap } from '../../api/types';
-import { mapLinks, delta, sumRates, type Rate, type Sample } from './links';
+import type { AssocList,DeviceStatusMap } from '../../api/types';
+import { clientDelta, ranked, type WireSample, mapLinks, delta, sumRates, type Rate, type Sample } from './links';
 import './NetworkFlow.css';
 
 const isPort=(name:string)=>/^(wan|lan\d+)$/.test(name);
@@ -46,6 +46,43 @@ function useRates(mac?:string) {
     prev.current=q.data;
   },[q.data,q.isError,mac]);
   return (port:string,inbound=false)=>pair && !q.isStale && !q.isError?delta(pair[0],pair[1],port,inbound):undefined;
+}
+type ClientPoll={wired?:WireSample;names?:Record<string,string>};
+function useClientRates(node?:Snapshot,mac?:string) {
+  const radios=node?.radios.map(r=>r.device)??[];
+  const q=useQuery({
+    queryKey:['topology-clients',mac||'local',radios],enabled:!!node,
+    queryFn:async()=>{
+      const get=<T,>(obj:string,method:string,args:object={})=>mac?relay<T>(mac,obj,method,args):read<T>(obj,method,args);
+      const [bridge,lists]=await Promise.all([
+        get<ClientPoll>(mac?'netui.agent':'netui.traffic','bridge').catch(()=>undefined),
+        Promise.all(radios.map(async port=>({port,list:await get<AssocList>('iwinfo','assoclist',{device:port}).catch(()=>undefined)})))
+      ]);
+      const wifi:WireSample={at:performance.now(),epoch:0,ports:{},clients:{}};
+      const links:Record<string,number>={};
+      for(const {port,list} of lists) {
+        if(!list?.results) continue;
+        wifi.ports[port]=0;
+        for(const sta of list.results) {
+          const key=port+'/'+sta.mac.toLowerCase();
+          links[key]=sta.tx.rate;
+          if(sta.rx.bytes!=null && sta.tx.bytes!=null) wifi.clients[key]=[sta.rx.bytes,sta.tx.bytes];
+        }
+      }
+      return {wifi,links,wired:bridge?.wired,names:bridge?.names};
+    },refetchInterval:2000,retry:false,staleTime:4500
+  });
+  const prev=useRef<typeof q.data>();
+  const [pair,set]=useState<[typeof q.data,typeof q.data]>();
+  useEffect(()=>{
+    set([prev.current,q.data]);
+    prev.current=q.data;
+  },[q.data]);
+  return {names:q.data?.names,links:q.data?.links,rate:(port:string,id:string,wifi:boolean)=>{
+    const k=wifi?'wifi':'wired';
+    if(!node || !pair || q.isError || q.isStale || q.data!==pair[1]) return;
+    return clientDelta(pair[0]?.[k],pair[1]?.[k],port,id,wifi);
+  }};
 }
 function rateText(n?:number) {
   if(n==null) return '—';
@@ -128,6 +165,7 @@ export function NetworkFlow({gateway}:{gateway:ManagedDevice}) {
   const {clients}=useClients();
   const people=new Map(clients.map(c=>[c.mac.toLowerCase(),c]));
   const a=main.isError?undefined:main.data, b=local.isError?undefined:local.data;
+  const live=[useClientRates(a,gateway.mac),useClientRates(b)] as const;
   const links=mapLinks(inputs(a),inputs(b));
   const [down,up]=links.trunks;
   const counters=[useRates(gateway.mac),useRates()];
@@ -147,14 +185,28 @@ export function NetworkFlow({gateway}:{gateway:ManagedDevice}) {
   });
   const name=(i:number)=>i===0?'Main Router':'Access Point';
   const ip=(i:number)=>i===0?gateway.ip:window.location.hostname;
+  function detail(id:string) {
+    const e=links.entries.get(id)!;
+    const node=e.router?b:a, feed=live[e.router]!;
+    const c=people.get(id);
+    const label=live[0].names?.[id] || live[1].names?.[id] || (c?displayName(c):id);
+    const rate=feed.rate(e.port,id,e.wifi);
+    const tx=feed.links?.[e.port+'/'+id] ?? node?.radios.find(r=>r.device===e.port)?.stations?.find(x=>x.mac.toLowerCase()===id)?.tx.rate;
+    const line=node?.ports[e.port]?.speed;
+    const link=e.wifi?'Link '+(tx?Number((tx/1000).toFixed(1))+' Mbps':'—'):e.port.toUpperCase()+' · '+(line?speed(line):'—');
+    return {label,rate,link};
+  }
+  const order=(ids:string[])=>ranked(ids,id=>detail(id).rate);
   function chip(id:string,device:string,s:Snapshot) {
     const c=people.get(id);
     const sta=s.radios.find(r=>r.device===device)?.stations?.find(x=>x.mac.toLowerCase()===id);
-    const info=c?displayName(c):id;
+    const {label:info,rate,link}=detail(id);
     const card=<>
       {sta?<SignalBars dbm={sta.signal}/>:<IconEthernet size={14}/>}
       <span class="min-w-0 flex-1"><strong class="block truncate font-medium">{info}</strong>
-        <small class="block truncate">{c?.ip ?? (info!==id?id:'MAC address')}{sta?' · '+(sta.tx.rate/1000).toFixed(1)+' Mbps':''}</small>
+        <small class="block truncate">{c?.ip ?? (info!==id?id:'MAC address')}</small>
+        <small class="block">{link}</small>
+        <Rates rate={rate}/>
       </span>
       {sta && <small>{sta.signal} dBm</small>}
     </>;
@@ -185,7 +237,7 @@ export function NetworkFlow({gateway}:{gateway:ManagedDevice}) {
           <div class="nf-section"><IconEthernet size={17}/><h3>Ethernet</h3><small>{ports(s,i).filter(([,v])=>v.carrier).length} links up</small></div>
           {i===0 && <div class="nf-port nf-route"><b>WAN</b><span>Internet</span><small>{s.ports.wan?.carrier?speed(s.ports.wan.speed):'No link'}</small></div>}
           {ports(s,i).map(([p,v])=>{
-            const ids=links.at(i,p);
+            const ids=order(links.at(i,p));
             const isTrunk=p===trunk;
             return <div key={p} data-port={p}>
               <div class={'nf-port '+(isTrunk?'nf-route':'')} title={v.statistics?'RX '+formatBytes(v.statistics.rx_bytes)+' · TX '+formatBytes(v.statistics.tx_bytes):''}>
@@ -200,7 +252,7 @@ export function NetworkFlow({gateway}:{gateway:ManagedDevice}) {
         </div>
         {s.radios.length===0 && <div class="nf-branch">Wi-Fi data unavailable</div>}
         {s.radios.map(({device,info,stations})=>{
-          const ids=links.at(i,device);
+          const ids=order(links.at(i,device));
           const band=bandName(device, info?.frequency);
           return <div class="nf-branch" id={i+'-'+device} data-band={band} key={device}>
             <div class="nf-section"><IconWifi size={17}/><h3>{band}</h3><small>{stations?ids.length+' connected':'Unavailable'}</small></div>
@@ -235,9 +287,11 @@ export function NetworkFlow({gateway}:{gateway:ManagedDevice}) {
           <span class="nf-label">{k?<IconWifi size={16}/>:<IconEthernet size={16}/>}
           <span>{branch.title}</span><b>{branch.count??'—'}</b></span>
           <Rates rate={rates[branch.id]}/>
-          <span class="nf-preview">{branch.ids.slice(0,5).map(id=>{
-            const c=people.get(id),label=c?displayName(c):id;
-            return <span key={id} title={label}>{label}</span>;
+          <span class="nf-preview">{order(branch.ids).slice(0,5).map(id=>{
+            const {label,rate,link}=detail(id);
+            return <span class="nf-person" key={id} title={label} data-volume={rate?rate.down+rate.up:-1}>
+              <strong>{label}</strong><small>{link}</small><Rates rate={rate}/>
+            </span>;
           })}{branch.ids.length>5 && <em>+{branch.ids.length-5} more</em>}</span>
         </button>)}</div>
     </div>;
@@ -259,7 +313,7 @@ export function NetworkFlow({gateway}:{gateway:ManagedDevice}) {
         <span>Traffic every 2 seconds · Devices every 10 seconds</span>
       </div>
       <div class="nf-units">{unit(a,0)}{unit(b,1)}</div>
-      <small>Wired devices are mapped by recently learned addresses. Devices behind a switch share its port. LAN totals exclude the cable between routers. Arrows show measured traffic toward and from clients, including local transfers and broadcasts. Speeds next to device names are Wi-Fi link speeds.</small>
+      <small>Wired devices are mapped by recently learned addresses. Devices behind a switch share its port. LAN totals exclude the cable between routers. Arrows show measured traffic toward and from clients, including local transfers and broadcasts. Top five per group by combined download and upload. Wi-Fi link speed is the current transmit rate. Wired link speed is the router port speed, shared by devices behind a switch. A dash means no reliable sample yet.</small>
     </div>
   </Page>;
 }

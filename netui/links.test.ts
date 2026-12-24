@@ -47,3 +47,20 @@ it('sums local ports only when all samples exist',()=>{
   expect(sumRates([rate,rate])).toEqual({down:160,up:80});
   expect(sumRates([rate,undefined])).toBeUndefined();
 });
+
+import {clientDelta,ranked,type WireSample,type Rate} from './links';
+const frame=(at:number,clients:WireSample['clients']):WireSample=>({at,epoch:1,ports:{lan1:0},clients});
+it('separates clients behind a shared switch and keeps idle clients at zero',()=>{
+  const a=frame(1000,{'lan1/a':[500,100]});
+  const b=frame(3000,{'lan1/a':[600,500],'lan1/b':[100,0]});
+  expect(clientDelta(a,b,'lan1','a')).toEqual({down:200,up:50});
+  expect(clientDelta(a,b,'lan1','b')).toEqual({down:0,up:50});
+  expect(clientDelta(a,b,'lan1','c')).toEqual({down:0,up:0});
+  expect(clientDelta(a,b,'lan1','b',true)).toBeUndefined();
+  expect(clientDelta(a,{...b,epoch:2},'lan1','a')).toBeUndefined();
+  expect(clientDelta(a,{...b,ports:{lan1:2}},'lan1','a')).toBeUndefined();
+});
+it('ranks combined upload and download, breaking ties consistently',()=>{
+  const rates:Record<string,Rate>={a:{down:1,up:3},b:{down:0,up:9},c:{down:5,up:1},d:{down:1,up:3},e:{down:0,up:0},f:{down:0,up:1}};
+  expect(ranked(['e','f','d','c','b','a','g'],id=>rates[id]).slice(0,5)).toEqual(['b','c','a','d','f']);
+});

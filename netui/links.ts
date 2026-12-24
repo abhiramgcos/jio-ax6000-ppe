@@ -54,3 +54,23 @@ export function sumRates(list:(Rate|undefined)[]):Rate|undefined {
   }
   return sum;
 }
+
+export type WireSample={
+  at:number;epoch:number;ports:Record<string,number>;clients:Record<string,[number,number]>;
+};
+export function clientDelta(a:WireSample|null|undefined,b:WireSample|null|undefined,port:string,id:string,wireless=false):Rate|undefined {
+  if(!a || !b || a.epoch!==b.epoch || !(b.ports[port]!>=0) || a.ports[port]!==b.ports[port]) return;
+  const key=port+'/'+id;
+  const x=a.clients[key], y=b.clients[key];
+  if((wireless && (!x || !y)) || (x && !y)) return;
+  const elapsed=(b.at-a.at)/1000;
+  if(elapsed<=0 || elapsed>8) return;
+  const down=((y?.[1]??0)-(x?.[1]??0))/elapsed;
+  const up=((y?.[0]??0)-(x?.[0]??0))/elapsed;
+  if(!Number.isFinite(down+up) || down<0 || up<0) return;
+  return {down,up};
+}
+export function ranked(ids:string[],get:(id:string)=>Rate|undefined) {
+  const total=(r?:Rate)=>r?r.down+r.up:-1;
+  return ids.sort((a,b)=>total(get(b))-total(get(a)) || a.localeCompare(b));
+}
